@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>Ledger: This month</title>
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<header class="top"><div class="wrap bar">
+  <span class="brand">Ledger</span>
+  <nav class="tabs" aria-label="Views"><a href="index.html" aria-current="page">This Month</a><a href="all-months.html">All Months</a></nav>
+</div></header>
+
+<main class="wrap">
+  <div class="monthbar">
+    <button class="icon-btn" id="prev" aria-label="Previous month">&lsaquo;</button>
+    <input type="month" id="monthInput" aria-label="Month" placeholder="YYYY-MM">
+    <button class="icon-btn" id="next" aria-label="Next month">&rsaquo;</button>
+  </div>
+
+  <section class="summary" aria-label="Month summary">
+    <div class="hero"><div class="lbl">Total spent</div><div class="value" id="spent">$0.00</div><div class="sub" id="meta"></div></div>
+    <div><div class="lbl" id="leftLabel">Money left</div><div class="value" id="left">&mdash;</div><div class="sub" id="leftSub"></div>
+      <div class="meter" id="meter" hidden><i id="fill"></i></div></div>
+    <div class="income"><label for="income" style="display:block">Monthly income (optional)</label>
+      <input id="income" inputmode="decimal" autocomplete="off" placeholder="Not set"></div>
+  </section>
+
+  <h2>Expenses</h2>
+  <ul class="list" id="list"></ul>
+  <p class="empty" id="empty" hidden></p>
+
+  <footer class="tools">
+    <button class="link" data-act="export">Export JSON</button>
+    <button class="link" data-act="import">Import JSON</button>
+    <button class="link" data-act="demo">Load demo data</button>
+    <button class="link danger" data-act="clear">Clear all data</button>
+    <input type="file" id="fileIn" accept="application/json,.json" hidden>
+  </footer>
+</main>
+
+<button class="fab" id="add" aria-label="Add expense"><span class="plus">+</span><span class="txt">Add expense</span><kbd>N</kbd></button>
+
+<dialog id="dlg">
+  <form id="form" novalidate>
+    <div class="dhead"><h2 id="dTitle">Add expense</h2><button type="button" class="icon-btn" id="close" aria-label="Close">&times;</button></div>
+    <label>Amount<input id="amount" inputmode="decimal" autocomplete="off" placeholder="0.00"></label>
+    <label>Title or note<input id="title" maxlength="80" autocomplete="off" placeholder="Optional"></label>
+    <div class="flabel">Category<div class="cats" id="cats"></div></div>
+    <label>Date<input type="date" id="date"></label>
+    <p class="error" id="err" role="alert" hidden></p>
+    <div class="actions"><button type="button" class="btn danger" id="del" hidden>Delete</button><button type="submit" class="btn primary">Save expense</button></div>
+  </form>
+</dialog>
+
+<script src="js/store.js"></script>
+<script src="js/month-view.js"></script>
+</body>
+</html>
