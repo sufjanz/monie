@@ -5,7 +5,8 @@
 (() => {
   'use strict';
   const KEY = 'money_app_v1';
-  const CURRENCY = 'USD'; // change to 'EUR', 'GBP', ... to switch the symbol
+  const CUR_KEY = 'money_app_currency'; // display only, amounts are never converted
+  const CURRENCIES = ['EUR', 'USD', 'GBP', 'CHF', 'JPY', 'CNY', 'CAD', 'AUD', 'INR', 'TRY'];
   const CATS = ['Food', 'Transport', 'Gear', 'Bills', 'Fun', 'Other'];
 
   const pad = n => String(n).padStart(2, '0');
@@ -17,7 +18,15 @@
     return !isNaN(d) && isoDate(d) === s;
   };
   const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 8));
-  const money = new Intl.NumberFormat(undefined, { style: 'currency', currency: CURRENCY });
+  let currency, money;
+  function useCurrency(c) {
+    currency = CURRENCIES.includes(c) ? c : 'EUR';
+    // always 2 decimals, so JPY does not hide stored cents
+    money = new Intl.NumberFormat('en-US', { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  const savedCurrency = () => { try { return localStorage.getItem(CUR_KEY); } catch (_) { return null; } };
+  useCurrency(savedCurrency());
+  const symbol = () => money.formatToParts(0).find(p => p.type === 'currency').value;
   const fmt = c => money.format(c / 100);
   const plain = c => `${Math.floor(c / 100)}.${pad(c % 100)}`; // 1250 -> "12.50"
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -27,7 +36,7 @@
     const d = new Date(y, m - 1 + n, 1);
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
   };
-  const label = k => { const [y, m] = k.split('-').map(Number); return new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }); };
+  const label = k => { const [y, m] = k.split('-').map(Number); return new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }); };
 
   /** Parse "12", "12.5", "12,50", "1,234.56" into integer cents. Returns null if invalid. */
   function toCents(input) {
@@ -93,11 +102,17 @@
   function deleteExpense(k, id) { const m = data.months[k]; if (m) { m.expenses = m.expenses.filter(e => e.id !== id); save(); } }
 
   let toastTimer;
-  function toast(msg) {
+  function toast(msg, undo) {
     let t = document.getElementById('toast');
     if (!t) { t = document.createElement('div'); t.id = 'toast'; t.className = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
     t.textContent = msg; t.hidden = false;
-    clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 2200);
+    if (undo) {
+      const b = document.createElement('button');
+      b.className = 'link'; b.textContent = 'Undo';
+      b.onclick = () => { t.hidden = true; undo(); };
+      t.append(' ', b);
+    }
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, undo ? 5000 : 2200);
   }
 
   function demo() {
@@ -112,7 +127,26 @@
 
   /** Wire shared behaviour: data tools, cross-tab sync. onChange re-renders the page. */
   function init(onChange) {
-    const fileIn = document.getElementById('fileIn');
+    document.body.insertAdjacentHTML('beforeend', `<dialog class="sheet" id="settings" aria-labelledby="setTitle">
+      <div class="dhead"><h2 id="setTitle">Settings</h2><form method="dialog"><button class="round" aria-label="Close">&times;</button></form></div>
+      <label class="item row">Currency<select id="currency">${CURRENCIES.map(c => `<option>${c}</option>`).join('')}</select></label>
+      <button class="item" data-act="export">Export JSON</button>
+      <button class="item" data-act="import">Import JSON</button>
+      <details><summary>Advanced</summary>
+        <button class="item bad" data-act="clear">Clear all data</button>
+        <details><summary>Developer</summary><button class="item" data-act="demo">Load demo data</button></details>
+      </details>
+      <input type="file" id="fileIn" accept="application/json,.json" hidden>
+    </dialog>`);
+    const fileIn = document.getElementById('fileIn'), settings = document.getElementById('settings');
+    document.getElementById('openSettings').onclick = () => settings.showModal();
+    const select = document.getElementById('currency');
+    select.value = currency;
+    select.onchange = () => {
+      useCurrency(select.value);
+      try { localStorage.setItem(CUR_KEY, currency); } catch (_) { toast('Could not save the currency choice.'); }
+      onChange();
+    };
     const act = {
       export() {
         const a = document.createElement('a');
@@ -125,7 +159,7 @@
       demo() { if (confirm('Replace all current data with demo data?')) { data = demo(); save(); onChange(); toast('Demo data loaded'); } },
       clear() { if (confirm('Delete all data? This cannot be undone. Export first if you want a backup.')) { data = empty(); save(); onChange(); toast('All data cleared'); } },
     };
-    document.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => act[b.dataset.act]()));
+    document.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => { settings.close(); act[b.dataset.act](); }));
     fileIn.addEventListener('change', async () => {
       const f = fileIn.files[0]; fileIn.value = '';
       if (!f) return;
@@ -135,8 +169,9 @@
       } catch (e) { alert('Import failed: ' + e.message); }
     });
     window.addEventListener('storage', e => { if (e.key === KEY) { data = load(); onChange(); } }); // another tab changed data
-    window.addEventListener('pageshow', e => { if (e.persisted) { data = load(); onChange(); } }); // back/forward cache
+    window.addEventListener('storage', e => { if (e.key === CUR_KEY) { useCurrency(e.newValue); select.value = currency; onChange(); } });
+    window.addEventListener('pageshow', e => { if (e.persisted) { useCurrency(savedCurrency()); select.value = currency; data = load(); onChange(); } }); // back/forward cache
   }
 
-  window.Store = { CATS, fmt, plain, esc, toCents, isMonth, isDate, today: () => isoDate(new Date()), currentMonth, shiftMonth, label, get, getExpense, totals, monthKeys, setIncome, addExpense, updateExpense, deleteExpense, toast, init };
+  window.Store = { currency: () => currency, symbol, CATS, fmt, plain, esc, toCents, isMonth, isDate, today: () => isoDate(new Date()), currentMonth, shiftMonth, label, get, getExpense, totals, monthKeys, setIncome, addExpense, updateExpense, deleteExpense, toast, init };
 })();
