@@ -3,40 +3,29 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="dark light">
-<title>Ledger: All months</title>
+<meta name="color-scheme" content="dark">
+<title>Monie: All months</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Roboto+Mono:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
-<header class="top"><div class="wrap bar">
-  <span class="brand">Ledger</span>
-  <nav class="tabs" aria-label="Views"><a href="index.html">This Month</a><a href="all-months.html" aria-current="page">All Months</a></nav>
-</div></header>
-
 <main class="wrap">
-  <h1>All months</h1>
-  <div id="tableWrap">
-    <table class="tbl">
-      <thead><tr>
-        <th><button class="sort" id="sortBtn" type="button">Month</button></th>
-        <th class="r">Income</th><th class="r">Spent</th><th class="r">Money left</th><th></th>
-      </tr></thead>
-      <tbody id="rows"></tbody>
-      <tfoot id="foot"></tfoot>
-    </table>
-    <p class="note">Income and net only count months where income is set.</p>
-  </div>
-  <p class="empty" id="empty" hidden>Nothing tracked yet. <a href="index.html" style="color:var(--accent)">Log your first expense</a> or load demo data below.</p>
-
-  <footer class="tools">
-    <button class="link" data-act="export">Export JSON</button>
-    <button class="link" data-act="import">Import JSON</button>
-    <button class="link" data-act="demo">Load demo data</button>
-    <button class="link danger" data-act="clear">Clear all data</button>
-    <input type="file" id="fileIn" accept="application/json,.json" hidden>
-  </footer>
+<header class="bar"><h1>Monie</h1><button class="sortbtn" id="sortBtn" type="button">&darr;&uarr;</button></header>
+<section class="card"><div>Total Spent &middot; All Months</div><div class="big" id="total"></div><small id="range"></small></section>
+<div id="tableWrap">
+  <div class="chart" id="chart" aria-hidden="true"></div>
+  <div class="row head"><h2>Month by month</h2><small id="years"></small></div>
+  <div class="tblbox"><table><thead><tr><th>Month</th><th>Income</th><th>Spent</th><th>Wallet Left</th></tr></thead><tbody id="rows"></tbody></table></div>
+  <p class="note">&#9432;&ensp;Income is optional. No income, no wallet balance.</p>
+</div>
+<p class="note" id="empty" hidden>Nothing tracked yet. <a href="index.html">Log your first expense</a>.</p>
 </main>
-
+<nav class="dock" aria-label="Main">
+  <a href="index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8M5 10v11h14V10"/></svg>Month</a>
+  <a href="all-months.html" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V11M12 21V4M19 21v-7"/></svg>All Months</a>
+  <a class="plus" href="index.html?add" aria-label="Add expense">+</a>
+  <button type="button" id="openSettings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M10 14v6"/></svg>Settings</button>
+</nav>
 <script src="js/store.js"></script>
 <script src="js/all-months-view.js"></script>
 </body>
