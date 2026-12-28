@@ -4,55 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<title>Monie: This month</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Roboto+Mono:wght@400;500;600&display=swap">
+<meta name="theme-color" content="#2B2D31">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Monie">
+<title>Monie</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Inter:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
-<main class="wrap">
-<header class="bar"><h1>Monie</h1><div class="monthnav"><button id="prev" aria-label="Previous month">&lsaquo;</button><label><span id="monthText"></span><input type="month" id="monthInput" aria-label="Month"></label><button id="next" aria-label="Next month">&rsaquo;</button></div></header>
-<section class="card" aria-label="Month summary">
-  <div class="row">Total Spent<span class="badge" id="code"></span></div>
-  <div class="big" id="spent"></div>
-  <div class="row split">Money Left in Wallet<span class="mono left" id="left"></span></div>
-  <div class="row small"><span>Monthly Income&ensp;<span id="incText"></span></span><button class="link" id="editInc">Edit Income</button></div>
-</section>
-<p class="pace" id="pace" hidden></p>
-<div id="tools">
-  <div class="row head"><h2>Where it went</h2><small>Tap to filter</small></div>
-  <div id="breakdown"></div>
-  <input type="search" id="search" placeholder="Search expenses" aria-label="Search expenses">
-</div>
-<div class="row head"><h2>Expenses</h2><small id="count"></small></div>
-<ul class="list" id="list"></ul>
-<p class="note" id="empty" hidden></p>
-</main>
-<nav class="dock" aria-label="Main">
-  <a href="index.html" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8M5 10v11h14V10"/></svg>Month</a>
-  <a href="all-months.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V11M12 21V4M19 21v-7"/></svg>All Months</a>
-  <button type="button" class="plus" id="add" aria-label="Add expense">+</button>
-  <button type="button" id="openSettings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M10 14v6"/></svg>Settings</button>
-</nav>
-<dialog class="sheet" id="dlg" aria-labelledby="dTitle">
-  <form id="form" novalidate>
-    <div class="dhead"><h2 id="dTitle">Add expense</h2><button type="button" class="round" id="close" aria-label="Close">&times;</button></div>
-    <label class="amt">Amount<span><b id="symbol"></b><input id="amount" inputmode="decimal" autocomplete="off" placeholder="0.00"></span></label>
-    <label class="box">Title / Note<input id="title" maxlength="80" autocomplete="off" placeholder="Optional"></label>
-    <div class="flabel">Category<div class="cats" id="cats"></div></div>
-    <label class="daterow">Date<span id="dateText"></span><input type="date" id="date"></label>
-    <p class="bad" id="err" role="alert" hidden></p>
-    <button type="submit" class="primary">&#10003;&ensp;Save Expense</button>
-    <button type="button" class="link bad" id="del" hidden>Delete expense</button>
-  </form>
-</dialog>
-<dialog class="sheet" id="incDlg" aria-labelledby="incTitle">
-  <form id="incForm" novalidate>
-    <h2 id="incTitle">Monthly income</h2>
-    <label class="box">Amount (leave blank to remove)<input id="income" inputmode="decimal" autocomplete="off"></label>
-    <button type="submit" class="primary">Save Income</button>
-  </form>
-</dialog>
-<script src="js/store.js"></script>
-<script src="js/month-view.js"></script>
+<div class="bg"></div>
+<main class="wrap" id="app"></main>
+<nav class="dock glass" id="dock" aria-label="Main" hidden></nav>
+<div class="coach glass" id="coach" hidden></div>
+<dialog class="sheet" id="sheet"></dialog>
+<script src="js/i18n.js"></script>
+<script src="js/app.js"></script>
 </body>
 </html>
