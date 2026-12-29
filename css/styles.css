@@ -1,5 +1,5 @@
 /* Monie: gray + silver glass with yellow accents */
-:root{color-scheme:dark;--bg:#2B2D31;--silver:#D9DADC;--gold:#FFC93C;--text:#F4F4F5;--dim:#B9BBBF;--bad:#FF9A8F;--line:rgba(255,255,255,.13);--ink:#2B2D31;--head:'Bricolage Grotesque',Inter,system-ui,sans-serif}
+:root{--v:'2026.12.29-3';color-scheme:dark;--bg:#2B2D31;--silver:#D9DADC;--gold:#FFC93C;--text:#F4F4F5;--dim:#B9BBBF;--bad:#FF9A8F;--line:rgba(255,255,255,.13);--ink:#2B2D31;--head:'Bricolage Grotesque',Inter,system-ui,sans-serif}
 *{box-sizing:border-box;margin:0;padding:0}
 [hidden]{display:none!important}
 html{background:var(--bg);touch-action:manipulation}
@@ -149,3 +149,5 @@ button:active{transform:scale(.96)}
 @keyframes glow{50%{box-shadow:0 0 0 6px rgba(255,201,60,.22)}}
 @keyframes pulse{50%{outline-color:rgba(255,201,60,.45)}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+.ver{text-align:center;margin-top:22px}
