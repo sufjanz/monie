@@ -3,6 +3,7 @@
 'use strict';
 const $ = s => document.querySelector(s);
 const KEY = 'money_app_v2', OLD = 'money_app_v1', CURK = 'money_app_currency';
+const APP_V = '2026.12.29-3', BILLS_KEY = 'money_app_bills', VER_KEY = 'money_app_ver';
 const CATS = ['food', 'transport', 'bills', 'clothes', 'fun', 'other'];
 const MIG = { Food: 'food', Bills: 'bills', Fun: 'fun', Gear: 'other', Transport: 'transport', Other: 'other' };
 const CURRENCIES = ['EUR', 'USD', 'GBP', 'CHF', 'JPY', 'CNY', 'CAD', 'AUD', 'INR', 'TRY'];
@@ -40,36 +41,43 @@ useCurrency(ls(CURK));
 const fmt = c => money.format(c / 100), sym = () => money.formatToParts(0).find(p => p.type === 'currency').value;
 
 /* ---------- data ---------- */
-const empty = () => ({ v: 2, user: { name: '', lang: 'en', done: false }, months: {}, savings: [], goals: [], bills: [], repeat: 0 });
-function norm(o) { // validates v2 data or migrates v1; throws on bad input
+const empty = () => ({ v: 2, user: { name: '', lang: 'en', done: false }, months: {}, savings: [], goals: [], repeat: 0 });
+function norm(o, strict = true) { // strict (import): throws on any bad item. Loose (loading saved data): drops bad items, never loses the rest.
   if (!o || typeof o !== 'object' || !o.months || typeof o.months !== 'object') throw new Error('bad');
   const d = empty(), pos = x => (Number.isInteger(x) && x > 0 ? x : 0);
+  const bad = () => { if (strict) throw new Error('bad'); return null; };
   if (o.v === 2 && o.user) d.user = { name: String(o.user.name || '').slice(0, 30), lang: LANGS[o.user.lang] ? o.user.lang : 'en', done: !!o.user.done };
   for (const [k, m] of Object.entries(o.months)) {
-    if (!isMonth(k) || !m || !Array.isArray(m.expenses)) throw new Error('bad month');
+    if (!isMonth(k) || !m || !Array.isArray(m.expenses)) { bad(); continue; }
     const r = m.resolved && typeof m.resolved === 'object' ? { save: pos(m.resolved.save), carry: pos(m.resolved.carry) } : null;
     d.months[k] = { income: pos(m.income) || null, carry: pos(m.carry), resolved: r, expenses: m.expenses.map(e => {
-      if (!e || !pos(e.cents) || !isDate(e.date) || e.date.slice(0, 7) !== k) throw new Error('bad expense');
-      return { id: String(e.id || uid()), cents: e.cents, title: String(e.title || '').slice(0, 80), cat: CATS.includes(e.cat) ? e.cat : MIG[e.cat] || 'other', date: e.date };
-    }) };
+      if (!e || !pos(e.cents) || !isDate(e.date) || e.date.slice(0, 7) !== k) return bad();
+      const x = { id: String(e.id || uid()), cents: e.cents, title: String(e.title || '').slice(0, 80), cat: CATS.includes(e.cat) ? e.cat : MIG[e.cat] || 'other', date: e.date };
+      if (e.bill) x.bill = String(e.bill).slice(0, 40);
+      return x;
+    }).filter(Boolean) };
   }
   if (o.v === 2 && Array.isArray(o.savings)) d.savings = o.savings.filter(x => x && pos(x.cents) && isDate(x.date) && ['in', 'out'].includes(x.dir))
     .map(x => ({ id: String(x.id || uid()), cents: x.cents, dir: x.dir, date: x.date, month: isMonth(x.month) ? x.month : x.date.slice(0, 7), src: x.src === 'end' ? 'end' : 'manual' }));
   if (o.v === 2) d.repeat = pos(o.repeat);
-  if (o.v === 2 && Array.isArray(o.bills)) d.bills = o.bills.filter(b => b && typeof b.title === 'string' && pos(b.cents) && Number.isInteger(b.day) && b.day >= 1 && b.day <= 31)
-    .map(b => ({ id: String(b.id || uid()), title: b.title.slice(0, 40), cents: b.cents, day: b.day, kind: b.kind === 'member' ? 'member' : 'bill', on: b.on !== false, last: isMonth(b.last) ? b.last : '' }));
   if (o.v === 2 && Array.isArray(o.goals)) d.goals = o.goals.filter(g => g && typeof g.title === 'string' && pos(g.target))
     .map(g => ({ id: String(g.id || uid()), title: g.title.slice(0, 40), target: g.target, saved: Math.min(pos(g.saved), g.target) }));
   return d;
 }
 function load() {
+  if (ls(VER_KEY) !== APP_V) { const raw = ls(KEY); if (raw) ls(KEY + '_bak', raw); ls(VER_KEY, APP_V); } // one safety copy per app version
   for (const k of [KEY, OLD]) {
-    const raw = ls(k);
-    if (raw) try { return norm(JSON.parse(raw)); } catch (_) { ls(k + '_corrupt', raw); }
+    const raw = ls(k); if (!raw) continue;
+    let parsed; try { parsed = JSON.parse(raw); } catch (_) { ls(k + '_corrupt', raw); continue; }
+    try { return norm(parsed); } catch (_) { ls(k + '_corrupt', raw); try { return norm(parsed, false); } catch (_2) { /* try next */ } }
   }
   return empty();
 }
-let data = load(), real = null, tour = null, view = 'home', month = cur(), filter = null, newestFirst = true, draft = '';
+let data = load(), real = null, realBills = null, tour = null, view = 'home', month = cur(), filter = null, newestFirst = true, draft = '';
+const normBills = a => (Array.isArray(a) ? a : []).filter(b => b && typeof b.title === 'string' && Number.isInteger(b.cents) && b.cents > 0 && Number.isInteger(b.day) && b.day >= 1 && b.day <= 31)
+  .map(b => ({ id: String(b.id || uid()), title: b.title.slice(0, 40), cents: b.cents, day: b.day, kind: b.kind === 'member' ? 'member' : 'bill', on: b.on !== false, last: isMonth(b.last) ? b.last : '' }));
+let bills = (() => { try { return normBills(JSON.parse(ls(BILLS_KEY) || '[]')); } catch (_) { return []; } })(); // bills live in their own key, apart from the main data
+const saveBills = () => { if (!tour) ls(BILLS_KEY, JSON.stringify(bills)); };
 function save() { if (!tour && ls(KEY, JSON.stringify(data)) === null) toast(t('saveFail')); }
 
 function demo() {
@@ -79,12 +87,12 @@ function demo() {
   mk(shift(n, -1), 3200, [[1, 950, 'Rent', 'bills'], [9, 410, 'Groceries', 'food'], [15, 220, 'Jacket', 'clothes'], [20, 180, 'Concert', 'fun']]);
   d.months[shift(n, -1)].resolved = { save: 90000, carry: 54000 }; d.months[n].carry = 54000;
   d.savings = [{ id: uid(), cents: 90000, dir: 'in', date: `${shift(n, -1)}-28`, month: shift(n, -1), src: 'end' }];
-  d.bills = [{ id: uid(), title: 'Rent', cents: 95000, day: 1, kind: 'bill', on: true, last: n }, { id: uid(), title: 'Internet', cents: 4900, day: 2, kind: 'bill', on: true, last: n },
-    { id: uid(), title: 'Gym', cents: 2900, day: 31, kind: 'member', on: true, last: '' }, { id: uid(), title: 'Streaming', cents: 1299, day: 30, kind: 'member', on: true, last: '' }];
   d.goals = [{ id: uid(), title: 'New laptop', target: 120000, saved: 45000 }, { id: uid(), title: 'Trip to Italy', target: 80000, saved: 15000 }];
   return d;
 }
 
+const demoBills = () => [{ id: uid(), title: 'Rent', cents: 95000, day: 1, kind: 'bill', on: true, last: cur() }, { id: uid(), title: 'Internet', cents: 4900, day: 2, kind: 'bill', on: true, last: cur() },
+  { id: uid(), title: 'Gym', cents: 2900, day: 31, kind: 'member', on: true, last: '' }, { id: uid(), title: 'Streaming', cents: 1299, day: 30, kind: 'member', on: true, last: '' }];
 const get = k => data.months[k] || { income: null, carry: 0, resolved: null, expenses: [] };
 const ensure = k => data.months[k] || (data.months[k] = { income: null, carry: 0, resolved: null, expenses: [] });
 const keys = () => Object.keys(data.months).filter(k => { const m = data.months[k]; return m.income || m.carry || m.expenses.length; }).sort();
@@ -96,18 +104,19 @@ function tot(k) {
 }
 const free = () => Math.max(0, bal() - data.goals.reduce((a, g) => a + g.saved, 0));
 const bal = () => data.savings.reduce((a, s) => a + (s.dir === 'in' ? s.cents : -s.cents), 0);
-const addExp = e => ensure(e.date.slice(0, 7)).expenses.push({ id: e.id || uid(), cents: e.cents, title: e.title, cat: e.cat, date: e.date });
+const addExp = e => ensure(e.date.slice(0, 7)).expenses.push(Object.assign({ id: e.id || uid(), cents: e.cents, title: e.title, cat: e.cat, date: e.date }, e.bill ? { bill: e.bill } : {}));
 const delExp = (k, id) => { const m = data.months[k]; if (m) m.expenses = m.expenses.filter(e => e.id !== id); };
 const dim = k => new Date(+k.slice(0, 4), +k.slice(5), 0).getDate();
-const upcoming = () => data.bills.filter(b => b.on && b.last !== cur() && Math.min(b.day, dim(cur())) > new Date().getDate()).reduce((a, b) => a + b.cents, 0);
-function applyBills() { // log each active bill once a month, on its day
+const upcoming = () => bills.filter(b => b.on && b.last !== cur() && Math.min(b.day, dim(cur())) > new Date().getDate()).reduce((a, b) => a + b.cents, 0);
+function applyBills() { // log each active bill once a month, on its day. Safe to run repeatedly.
   if (tour) return;
   const k = cur(), td = new Date().getDate(); let changed = false;
-  for (const b of data.bills) {
+  for (const b of bills) {
     const due = Math.min(b.day, dim(k)); if (!b.on || b.last === k || due > td) continue;
-    addExp({ cents: b.cents, title: b.title, cat: b.kind === 'member' ? 'fun' : 'bills', date: `${k}-${pad(due)}` }); b.last = k; changed = true;
+    if (!get(k).expenses.some(e => e.bill === b.id)) addExp({ bill: b.id, cents: b.cents, title: b.title, cat: b.kind === 'member' ? 'fun' : 'bills', date: `${k}-${pad(due)}` });
+    b.last = k; changed = true;
   }
-  if (changed) save();
+  if (changed) { save(); saveBills(); }
 }
 function pending() { // a month whose leftover still needs a decision
   if (tour === TOUR.length) return { k: cur(), left: tot(cur()).left, days: 2 };
@@ -172,7 +181,7 @@ function homeV() {
   const LIM = { fun: 30, clothes: 30, other: 40 }, share = c => Math.round(sums[c] / T0.spent * 100);
   let worst = null;
   if (all.length >= 3) for (const c of Object.keys(LIM)) if (sums[c] && share(c) >= LIM[c] && (!worst || share(c) > share(worst))) worst = c;
-  const up = month === cur() ? upcoming() : 0, safe = (T0.left || 0) - up, bm = data.bills.filter(b => b.on).reduce((a, b) => a + b.cents, 0);
+  const up = month === cur() ? upcoming() : 0, safe = (T0.left || 0) - up, bm = bills.filter(b => b.on).reduce((a, b) => a + b.cents, 0);
   const dl = new Date(+month.slice(0, 4), +month.slice(5), 0).getDate() - new Date().getDate() + 1;
   return head(`<div class="mnav"><button data-act="prev" aria-label="‹">‹</button><label>${mShort(month)} ${month.slice(0, 4)}<input type="month" id="mp" value="${month}"></label><button data-act="next" aria-label="›">›</button></div>`) + `
   <section class="card glass hero"><div class="row">${t('totalSpent')}<span class="badge">${ccy}</span></div>
@@ -183,7 +192,7 @@ function homeV() {
   </section>${banner()}
   ${month === cur() && T0.left > 0 && up > 0 ? `<p class="note">${t('safe', { amt: fmt(Math.max(0, safe)), up: fmt(up) })}</p>` : ''}
   ${month === cur() && safe > 0 ? `<p class="note">${t('perDay', { amt: fmt(Math.floor(safe / dl)), n: dl })}</p>` : ''}
-  <button class="billsrow glass" data-act="bills"><span>${t('billsTitle')}</span><b>${data.bills.length ? t('billMo', { amt: fmt(bm) }) : '+'} ›</b></button>
+  <button class="billsrow glass" data-act="bills"><span>${t('billsTitle')}</span><b>${bills.length ? t('billMo', { amt: fmt(bm) }) : '+'} ›</b></button>
   ${all.length ? `<div class="row head"><h2>${t('whereWent')}</h2><small>${t('tapFilter')}</small></div>${worst ? `<p class="callout ${share(worst) >= 50 ? 'alert' : ''}">${t('warn', { cat: t(worst), p: share(worst), max: LIM[worst] })}</p>` : ''}<div id="bd">${Object.entries(sums).sort((a, b) => b[1] - a[1]).map(([c, v]) => `<button type="button" class="${LIM[c] && share(c) >= 50 ? 'alert' : LIM[c] && share(c) >= LIM[c] ? 'warn' : ''}" data-act="filter" data-c="${c}" aria-pressed="${filter === c}"><span>${t(c)}<small>${share(c)}%</small></span><i><u style="width:${v / T0.spent * 100}%"></u></i><b>${fmt(v)}</b></button>`).join('')}</div>
   <input type="search" id="q" class="search glass" placeholder="${t('search')}" aria-label="${t('search')}">` : ''}
   <div class="row head"><h2>${t('expenses')}</h2><small id="count"></small></div><ul class="list" id="list"></ul><p class="note" id="empty" hidden></p>`;
@@ -219,7 +228,7 @@ function settingsV() {
     <button class="item" data-act="export">${t('export')}</button><button class="item" data-act="import">${t('import')}</button>
     <button class="item" data-act="tour">${t('tour')}</button><button class="item bad" data-act="reset">${t('reset')}</button></div>
   <details class="adv"><summary>${t('advanced')}</summary><details><summary>${t('developer')}</summary><button class="item" data-act="demo">${t('demo')}</button></details></details>
-  <input type="file" id="file" accept="application/json,.json" hidden>`;
+  <input type="file" id="file" accept="application/json,.json" hidden><p class="note ver">Monie ${APP_V}</p>`;
 }
 function welcomeV() {
   return `<div class="welcome"><div class="logo">${ic('logo')}</div><h1>Monie</h1>
@@ -240,14 +249,20 @@ function countUps() { // animate big numbers from their last shown value
   });
 }
 let lastView = null;
-function render() {
+function render() { try { draw(); } catch (e) { console.error(e); fatal(e); } }
+function fatal(e) { // never leave a broken screen: explain, and let the user save or reload
+  try { sh.close(); } catch (_) { /* ignore */ }
+  $('#dock').hidden = $('#coach').hidden = $('#veil').hidden = true;
+  $('#app').innerHTML = `<div class="welcome"><h1>Monie</h1><p>Something went wrong. Your data is still stored on this device.</p><p class="note">${esc(String(e && e.message || e))}</p><button class="primary" data-act="fatalSave">Download my data</button><button class="ghost" data-act="fatalReload">Reload</button></div>`;
+}
+function draw() {
   document.documentElement.lang = data.user.lang;
   const dock = $('#dock');
   const app = $('#app');
   dock.classList.remove('spot');
   if (!data.user.done) { app.classList.add('enter'); app.innerHTML = welcomeV(); dock.hidden = true; $('#coach').hidden = $('#veil').hidden = true; return; }
   if (!tour && data.repeat) { const m = ensure(cur()); if (m.income == null) m.income = data.repeat; save(); } // repeating income
-  applyBills();
+  try { applyBills(); } catch (e) { console.error(e); } // a bills problem must never break the app
   app.classList.toggle('enter', lastView !== view); lastView = view;
   app.innerHTML = VIEWS[view]();
   if (view === 'home') fillList();
@@ -265,8 +280,8 @@ function render() {
 }
 
 /* ---------- tour ---------- */
-function startTour() { if (tour) return; hideToast(); real = data; data = demo(); data.user = real.user; month = cur(); tour = 1; view = TOUR[0].v; render(); }
-function endTour() { if (!tour) return; data = real; real = null; tour = null; month = cur(); view = 'home'; render(); if (get(cur()).income == null) incomeSheet(true); }
+function startTour() { if (tour) return; hideToast(); real = data; realBills = bills; data = demo(); bills = demoBills(); data.user = real.user; month = cur(); tour = 1; view = TOUR[0].v; render(); }
+function endTour() { if (!tour) return; data = real; bills = realBills; real = realBills = null; tour = null; month = cur(); view = 'home'; render(); if (get(cur()).income == null) incomeSheet(true); }
 
 /* ---------- sheets ---------- */
 function expSheet(e) {
@@ -284,7 +299,7 @@ function expSheet(e) {
       if (!isDate(da.value)) return err(t('date'));
       if (!once()) return;
       if (e) delExp(e.date.slice(0, 7), e.id);
-      addExp({ id: e && e.id, cents: c, title: $('#ti').value.trim(), cat: cat || 'other', date: da.value });
+      addExp({ id: e && e.id, bill: e && e.bill, cents: c, title: $('#ti').value.trim(), cat: cat || 'other', date: da.value });
       month = da.value.slice(0, 7); filter = null; save(); sh.close(); render();
     };
     if (e) $('#rm').onclick = () => { if (!once()) return; const k = e.date.slice(0, 7); delExp(k, e.id); save(); sh.close(); render(); toast(t('deleted'), () => { addExp(e); save(); render(); }); };
@@ -339,8 +354,8 @@ function goalSheet(g) {
   });
 }
 function billsSheet() {
-  const on = data.bills.filter(b => b.on), sum = k => on.filter(b => b.kind === k).reduce((a, b) => a + b.cents, 0), mem = sum('member');
-  sheet(t('billsTitle'), `${data.bills.length ? `<p class="note">${t('billsSum', { a: fmt(sum('bill')), b: fmt(mem), y: fmt(mem * 12) })}</p><ul class="list">${[...data.bills].sort((a, b) => a.day - b.day).map(b => `<li><button class="exp" data-act="bill" data-id="${esc(b.id)}"${b.on ? '' : ' style="opacity:.55"'}><span>${esc(b.title)}<small>${t('billDue', { d: b.day })} · ${t(b.kind === 'member' ? 'kMember' : 'kBill')}${b.on ? '' : ' · ' + t('paused')}</small></span><b>${fmt(b.cents)}</b></button></li>`).join('')}</ul>` : `<p class="note">${t('billsEmpty')}</p>`}<button class="primary" data-act="billNew">+ ${t('addBill')}</button>`);
+  const on = bills.filter(b => b.on), sum = k => on.filter(b => b.kind === k).reduce((a, b) => a + b.cents, 0), mem = sum('member');
+  sheet(t('billsTitle'), `${bills.length ? `<p class="note">${t('billsSum', { a: fmt(sum('bill')), b: fmt(mem), y: fmt(mem * 12) })}</p><ul class="list">${[...bills].sort((a, b) => a.day - b.day).map(b => `<li><button class="exp" data-act="bill" data-id="${esc(b.id)}"${b.on ? '' : ' style="opacity:.55"'}><span>${esc(b.title)}<small>${t('billDue', { d: b.day })} · ${t(b.kind === 'member' ? 'kMember' : 'kBill')}${b.on ? '' : ' · ' + t('paused')}</small></span><b>${fmt(b.cents)}</b></button></li>`).join('')}</ul>` : `<p class="note">${t('billsEmpty')}</p>`}<button class="primary" data-act="billNew">+ ${t('addBill')}</button>`);
 }
 function billSheet(b) {
   let kind = b ? b.kind : 'bill';
@@ -358,10 +373,10 @@ function billSheet(b) {
       if (!title || !c || day < 1 || day > 31) return err(t('errBill'));
       if (!once()) return;
       if (b) Object.assign(b, { title, cents: c, day, kind, on: $('#bon').checked });
-      else data.bills.push({ id: uid(), title, cents: c, day, kind, on: true, last: Math.min(day, dim(cur())) <= new Date().getDate() ? cur() : '' });
-      save(); render(); billsSheet();
+      else bills.push({ id: uid(), title, cents: c, day, kind, on: true, last: Math.min(day, dim(cur())) <= new Date().getDate() ? cur() : '' });
+      saveBills(); render(); billsSheet();
     };
-    if (b) $('#bdel').onclick = () => { if (!once()) return; data.bills = data.bills.filter(x => x !== b); save(); sh.close(); render(); toast(t('billGone'), () => { data.bills.push(b); save(); render(); }); };
+    if (b) $('#bdel').onclick = () => { if (!once()) return; bills = bills.filter(x => x !== b); saveBills(); sh.close(); render(); toast(t('billGone'), () => { bills.push(b); saveBills(); render(); }); };
     if (!b) $('#bn').focus();
   });
 }
@@ -390,24 +405,27 @@ function reset2() {
   const word = data.user.name || 'RESET';
   sheet(t('resetQ'), `<label class="box">${t('resetType', { name: esc(word) })}<input id="rt" autocomplete="off" autocapitalize="off"></label><button class="primary danger" id="rgo" disabled>${t('resetBtn')}</button>`, () => {
     $('#rt').oninput = () => { $('#rgo').disabled = $('#rt').value.trim().toLowerCase() !== word.toLowerCase(); };
-    $('#rgo').onclick = () => { if (!once()) return; hideToast(); [KEY, OLD, CURK].forEach(k => ls(k, null)); useCurrency(); data = empty(); month = cur(); view = 'home'; draft = ''; sh.close(); render(); };
+    $('#rgo').onclick = () => { if (!once()) return; hideToast(); [KEY, OLD, CURK, BILLS_KEY, VER_KEY, KEY + '_bak', KEY + '_corrupt', OLD + '_corrupt'].forEach(k => ls(k, null)); useCurrency(); bills = []; data = empty(); month = cur(); view = 'home'; draft = ''; sh.close(); render(); };
   });
 }
 
 /* ---------- actions ---------- */
+function download(text) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = `monie-${today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
 const acts = {
   close: () => sh.close(), add: () => expSheet(), income: incomeSheet, sIn: () => xfer('in'), sOut: () => xfer('out'),
   edit: b => expSheet(get(month).expenses.find(e => e.id === b.dataset.id)),
   prev: () => { month = shift(month, -1); filter = null; render(); }, next: () => { month = shift(month, 1); filter = null; render(); },
   filter: b => { filter = filter === b.dataset.c ? null : b.dataset.c; render(); },
   sort: () => { newestFirst = !newestFirst; render(); }, open: b => { month = b.dataset.k; filter = null; view = 'home'; render(); },
-  decide: b => decideSheet(b.dataset.k), bills: billsSheet, billNew: () => billSheet(), bill: b => billSheet(data.bills.find(x => x.id === b.dataset.id)), newGoal: () => goalSheet(), goal: b => goalSheet(data.goals.find(g => g.id === b.dataset.id)),
+  decide: b => decideSheet(b.dataset.k), bills: billsSheet, billNew: () => billSheet(), bill: b => billSheet(bills.find(x => x.id === b.dataset.id)), newGoal: () => goalSheet(), goal: b => goalSheet(data.goals.find(g => g.id === b.dataset.id)),
   lang: b => { data.user.lang = b.dataset.l; render(); $('#nm').focus(); },
   go: () => { if (tour || data.user.done) return; data.user.name = draft.trim().slice(0, 30); data.user.done = true; save(); startTour(); },
   tnext: () => { if (!tour) return; if (tour < TOUR.length) { tour++; view = TOUR[tour - 1].v; render(); } else endTour(); },
   skip: () => endTour(), tour: startTour,
   rename: () => sheet(t('name'), `<label class="box">${t('name')}<input id="nn" maxlength="30" value="${esc(data.user.name)}"></label><button class="primary" id="ok">${t('save')}</button>`, () => { $('#ok').onclick = () => { const v = $('#nn').value.trim(); if (v && once()) { data.user.name = v.slice(0, 30); save(); sh.close(); render(); } }; }),
-  export: () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })); a.download = `monie-${today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); },
+  fatalReload: () => location.reload(),
+  fatalSave: () => download(ls(KEY) || '{}'),
+  export: () => download(JSON.stringify({ ...data, bills }, null, 2)),
   import: () => $('#file').click(),
   demo: () => { if (confirm(t('confirmDemo'))) { const u = data.user; data = demo(); data.user = u; save(); render(); } },
   reset: resetSheet, reset2
@@ -438,9 +456,11 @@ document.addEventListener('change', async e => {
   if (el.id === 'cur') { useCurrency(el.value); ls(CURK, ccy); render(); }
   if (el.id === 'mp' && isMonth(el.value)) { month = el.value; filter = null; render(); }
   if (el.id === 'file' && el.files[0]) {
-    try { const n = norm(JSON.parse(await el.files[0].text())); if (confirm(t('importQ', { n: Object.keys(n.months).length }))) { n.user = data.user; data = n; save(); render(); } } catch (_) { toast(t('badFile')); }
+    try { const raw = JSON.parse(await el.files[0].text()), n = norm(raw); if (confirm(t('importQ', { n: Object.keys(n.months).length }))) { n.user = data.user; data = n; if (Array.isArray(raw.bills)) { bills = normBills(raw.bills); saveBills(); } save(); render(); } } catch (_) { toast(t('badFile')); }
     el.value = '';
   }
 });
-render();
+const cssV = getComputedStyle(document.documentElement).getPropertyValue('--v').replace(/["'\s]/g, '');
+if (window.I18N_V !== APP_V || cssV !== APP_V) fatal(new Error(`Files are out of sync (app ${APP_V}, texts ${window.I18N_V || 'missing'}, style ${cssV || 'missing'}). Replace ALL files, then reload.`));
+else render();
 })();
