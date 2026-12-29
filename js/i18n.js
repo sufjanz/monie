@@ -1,4 +1,5 @@
 /* i18n.js: every visible word. Edit the sq / it blocks to change wording. {name} style tokens are filled in by the app. */
+window.I18N_V = '2026.12.29-3';
 window.T = {
 en: {
 billsTitle:'Bills & memberships', billsEmpty:'Add rent, internet and memberships once. Monie logs them every month.', billNew:'New bill', billEdit:'Edit bill', billName:'Name', billNamePh:'e.g. Rent, Gym', billDay:'Day of the month', kBill:'Bill', kMember:'Membership', billActive:'Active', billActiveHint:'Off: stops adding it (paused or cancelled).', billGone:'Bill deleted', billMo:'{amt}/mo', billsSum:'Bills {a}/mo · Memberships {b}/mo ({y}/yr)', billDue:'Day {d}', paused:'Paused', billNote:'Added automatically on this day every month.', errBill:'Enter a name, an amount and a day from 1 to 31.', safe:'Safe to spend {amt} after {up} of bills still due.', warn:'{cat} is {p}% of your spending. Aim for under {max}%.', addBill:'Add bill', tour4:'Bills & memberships. Add them once, Monie logs them monthly and shows what is safe to spend.',
